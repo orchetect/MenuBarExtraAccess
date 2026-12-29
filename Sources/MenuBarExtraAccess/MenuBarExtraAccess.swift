@@ -138,11 +138,15 @@ struct MenuBarExtraAccess<Content: Scene>: Scene {
             return false
         }
 
+        // note that the observer closures below must not capture `self`. SwiftUI creates a new instance of this
+        // scene each time the MenuBarExtra's label changes, and each instance has its own container that stores
+        // its observers. if they captured `self`, which holds the container, neither would ever be freed.
+
         // note that we can't use the button state value itself since MenuBarExtra seems to treat it
         // as a toggle and not an absolute on/off value. Its polarity can invert itself when clicking
         // in an empty area of the menubar or a different app's status item in order to dismiss the window,
         // for example.
-        observerContainer.setupStatusItemButtonStateObserver {
+        observerContainer.setupStatusItemButtonStateObserver { [index, isMenuPresented = $isMenuPresented] in
             MenuBarExtraUtils.newStatusItemButtonStateObserver(index: index) { change in
                 #if MENUBAREXTRAACCESS_DEBUG_LOGGING
                 print("Status item button state observer: called with change: \(change.newValue?.name ?? "nil")")
@@ -156,12 +160,12 @@ struct MenuBarExtraAccess<Content: Scene>: Scene {
 
                 guard let newVal = change.newValue else { return }
                 let newBool = newVal != .off
-                if isMenuPresented != newBool {
+                if isMenuPresented.wrappedValue != newBool {
                     #if MENUBAREXTRAACCESS_DEBUG_LOGGING
                     print("Status item button state observer: Setting isMenuPresented to \(newBool)")
                     #endif
 
-                    isMenuPresented = newBool
+                    isMenuPresented.wrappedValue = newBool
                 }
             }
         }
@@ -189,15 +193,15 @@ struct MenuBarExtraAccess<Content: Scene>: Scene {
 
         observerContainer.setupWindowObservers(
             index: index,
-            didBecomeKey: { window in
+            didBecomeKey: { [index, isMenuPresented = $isMenuPresented] window in
                 #if MENUBAREXTRAACCESS_DEBUG_LOGGING
                 print("MenuBarExtra index \(index) drop-down window did become key.")
                 #endif
 
                 MenuBarExtraUtils.setKnownPresented(for: .index(index), state: true)
-                isMenuPresented = true
+                isMenuPresented.wrappedValue = true
             },
-            didResignKey: { window in
+            didResignKey: { [index, isMenuPresented = $isMenuPresented] window in
                 #if MENUBAREXTRAACCESS_DEBUG_LOGGING
                 print("MenuBarExtra index \(index) drop-down window did resign as key.")
                 #endif
@@ -220,7 +224,7 @@ struct MenuBarExtraAccess<Content: Scene>: Scene {
                 }
 
                 MenuBarExtraUtils.setKnownPresented(for: .index(index), state: false)
-                isMenuPresented = false
+                isMenuPresented.wrappedValue = false
             }
         )
 
